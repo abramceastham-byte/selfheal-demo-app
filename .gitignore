@@ -8,3 +8,15 @@ __pycache__/
 gha-creds-*.json
 pr_body.md
 gemini-artifacts/
+# self-heal
+.gemini/
+gemini-artifacts/
+gha-creds-*.json
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+coverage/
+target/
+build/
+.gradle/

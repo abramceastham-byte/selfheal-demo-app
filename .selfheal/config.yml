@@ -1,9 +1,27 @@
-mode: approval
-max_attempts_per_bug: 3
-agent: gemini            # gemini | claude-code | codex
+# Self-healing tool settings for this repo.
+language: python
+language_version: "3.12"
+install_command: pip install -r requirements-dev.txt
+test_command: pytest
+
+# A fix must add or change a test file matching one of these (* also matches folders).
+test_paths:
+  - tests/*
+  - test/*
+  - "*test_*.py"
+  - "*_test.py"
+
+mode: approval            # approval: open a PR for a human to merge | auto-deploy: merge it when tests pass
+max_attempts_per_bug: 3   # the backend stops retrying a bug after this many tries
+
+agent: gemini             # gemini (free key) | claude-code (needs ANTHROPIC_API_KEY)
+agent_model: ""          # blank = default for the agent (gemini-3.5-flash-lite / claude-opus-5-5)
+
+# The agent's PR fails the check if it touches any of these.
 protected_files:
   - .github/workflows/**
   - .selfheal/**
   - .env*
+
 notifications:
-  channel: discord
+  channel: discord        # set the DISCORD_WEBHOOK_URL repo secret; leave it unset to turn this off

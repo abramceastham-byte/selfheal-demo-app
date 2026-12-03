@@ -1,7 +1,8 @@
 # Notes for the agent
 
-- Write a failing test that reproduces the error first, then the smallest fix that makes it pass.
-- Put the new test in `tests/`. Do not change existing tests unless they are wrong.
-- Do not change endpoint paths or response field names.
-- Run `pytest` before finishing; it must pass.
-- Never edit files matching `protected_files` in `.selfheal/config.yml`.
+- First write a pytest test that reproduces the error and fails, then make the smallest fix that makes it pass.
+- Put tests in `tests/`, named `test_*.py`. Use the existing fixtures in `tests/conftest.py` if there are any.
+- Do not change public function names, endpoint paths, or response fields.
+- Do not add new dependencies unless the fix truly needs one.
+- Run `pytest` before you finish; every test must pass.
+- Add your own repo-specific notes below.
