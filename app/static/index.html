@@ -13,10 +13,14 @@
   button { cursor: pointer; }
   form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; }
   input[type=text] { flex: 1; min-width: 8rem; }
+  #trending { background: #f6f8fa; border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1.5rem; }
+  #trending h2 { margin: 0 0 .5rem; font-size: 1rem; }
+  #trending ol { margin: 0; padding-left: 1.25rem; }
 </style>
 </head>
 <body>
 <h1>Product Reviews</h1>
+<section id="trending"><h2>Trending this month</h2><div id="trending-list">Loading…</div></section>
 <div id="products">Loading…</div>
 <script>
 async function loadProducts() {
@@ -40,6 +44,26 @@ async function loadProducts() {
     el.querySelector('.desc').textContent = p.description;
     root.appendChild(el);
   }
+}
+
+async function loadTrending() {
+  const out = document.getElementById('trending-list');
+  const res = await fetch('/products/trending?days=30');
+  if (!res.ok) {
+    out.className = 'error';
+    out.textContent = `Could not load trending products (HTTP ${res.status})`;
+    return;
+  }
+  const items = await res.json();
+  out.className = '';
+  if (!items.length) { out.textContent = 'No reviews this month yet.'; return; }
+  const ol = document.createElement('ol');
+  for (const t of items) {
+    const li = document.createElement('li');
+    li.textContent = `${t.name}: ${t.recent_reviews} new review${t.recent_reviews === 1 ? '' : 's'}, ★ ${t.average_rating}`;
+    ol.appendChild(li);
+  }
+  out.replaceChildren(ol);
 }
 
 async function showRating(id) {
@@ -74,9 +98,11 @@ document.addEventListener('submit', async e => {
   });
   e.target.reset();
   showRating(id);
+  loadTrending();
 });
 
 loadProducts();
+loadTrending();
 </script>
 </body>
 </html>

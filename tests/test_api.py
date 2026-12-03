@@ -88,3 +88,45 @@ def test_average_rating_with_no_reviews(client):
     data = client.get(f"/products/{pid}/rating").json()
     assert data["average_rating"] is None
     assert data["review_count"] == 0
+
+
+@pytest.fixture
+def seeded_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "seeded.db"))
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
+    monkeypatch.setenv("SEED_DEMO_DATA", "1")
+    with TestClient(main.app) as c:
+        yield c
+
+
+def test_reviews_include_created_at(seeded_client):
+    reviews = seeded_client.get("/products/1/reviews").json()
+    assert all(r["created_at"] for r in reviews)
+
+
+def test_trending_ranks_by_recent_reviews(seeded_client):
+    trending = seeded_client.get("/products/trending?days=30").json()
+    assert [t["name"] for t in trending] == ["Trail Backpack", "Ceramic Mug"]
+    top = trending[0]
+    assert top["recent_reviews"] == 2
+    assert top["average_rating"] == 4.5
+    assert top["last_review_at"]
+
+
+def test_trending_window_excludes_older_reviews(seeded_client):
+    trending = seeded_client.get("/products/trending?days=7").json()
+    assert [(t["name"], t["recent_reviews"]) for t in trending] == [("Trail Backpack", 1)]
+
+
+def test_trending_limit(seeded_client):
+    assert len(seeded_client.get("/products/trending?limit=1").json()) == 1
+
+
+@pytest.mark.parametrize("query", ["days=0", "days=400", "limit=0"])
+def test_trending_rejects_bad_params(seeded_client, query):
+    assert seeded_client.get(f"/products/trending?{query}").status_code == 422
+
+
+def test_trending_empty_without_reviews(client):
+    make_product(client)
+    assert client.get("/products/trending").json() == []
