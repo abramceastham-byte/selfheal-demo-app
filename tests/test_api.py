@@ -81,3 +81,10 @@ def test_rating_unknown_product_404(client):
 def test_sentry_disabled_without_dsn(monkeypatch):
     monkeypatch.delenv("SENTRY_DSN", raising=False)
     assert main.init_sentry() is False
+
+
+def test_average_rating_with_no_reviews(client):
+    pid = make_product(client)["id"]
+    data = client.get(f"/products/{pid}/rating").json()
+    assert data["average_rating"] is None
+    assert data["review_count"] == 0

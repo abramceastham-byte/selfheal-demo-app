@@ -52,7 +52,9 @@ async function showRating(id) {
   }
   const data = await res.json();
   out.className = 'rating';
-  out.textContent = `★ ${data.average_rating} (${data.review_count} reviews)`;
+  out.textContent = data.review_count
+    ? `★ ${data.average_rating} (${data.review_count} reviews)`
+    : 'No reviews yet';
 }
 
 document.addEventListener('click', e => {
