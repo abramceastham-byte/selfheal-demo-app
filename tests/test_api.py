@@ -130,3 +130,13 @@ def test_trending_rejects_bad_params(seeded_client, query):
 def test_trending_empty_without_reviews(client):
     make_product(client)
     assert client.get("/products/trending").json() == []
+
+
+def test_trending_products_after_adding_review(client):
+    pid = make_product(client)["id"]
+    client.post(f"/products/{pid}/reviews", json={"rating": 5, "comment": "Great product"})
+    res = client.get("/products/trending?days=30")
+    assert res.status_code == 200
+    assert len(res.json()) == 1
+    assert res.json()[0]["recent_reviews"] == 1
+
