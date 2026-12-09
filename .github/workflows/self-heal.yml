@@ -93,27 +93,58 @@ jobs:
           gemini_model: ${{ steps.cfg.outputs.agent_model }}
           prompt: ${{ env.PROMPT }}
 
-      # The free Gemini tier allows only a few requests per minute, and Gemini CLI gives up
-      # when it hits that limit. Wait for the limit to reset, undo any half-done edits, and try once more.
-      - name: Wait before retrying Gemini
-        id: gemini_wait
+      # The free Gemini tier has per-minute limits, and Gemini CLI quits when it hits one.
+      # Wait for the limit to reset and run the agent again. Its earlier edits stay in place
+      # and the retry prompt tells it to continue from them.
+      - name: Build retry prompt
         if: steps.cfg.outputs.agent == 'gemini' && steps.gemini.outcome == 'failure'
         run: |
-          echo "::warning::Gemini failed (often the free tier's per-minute limit). Retrying in 65 seconds."
-          git reset --hard --quiet
-          git clean -fdq -e .gemini -e gemini-artifacts -e 'gha-creds-*.json'
+          delim="EOF_$(openssl rand -hex 16)"
+          {
+            echo "RETRY_PROMPT<<$delim"
+            echo "An earlier attempt at this task was cut off by a rate limit. Its changes, if any, are still in the working tree: run 'git status' and 'git diff' first, keep what is correct, and finish the task. Be economical: read only the files you need."
+            echo
+            cat "$RUNNER_TEMP/prompt.txt"
+            echo "$delim"
+          } >> "$GITHUB_ENV"
+
+      - name: Wait before Gemini retry 1
+        id: gemini_wait1
+        if: steps.cfg.outputs.agent == 'gemini' && steps.gemini.outcome == 'failure'
+        run: |
+          echo "::warning::Gemini stopped early (usually the free tier's per-minute limit). Retry 1 in 65 seconds."
           sleep 65
 
-      - name: Run agent (Gemini, retry)
-        id: gemini_retry
-        if: steps.gemini_wait.outcome == 'success'
+      - name: Run agent (Gemini, retry 1)
+        id: gemini_retry1
+        if: steps.gemini_wait1.outcome == 'success'
+        continue-on-error: true
         uses: google-github-actions/run-gemini-cli@v0.1.22
         env:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ steps.cfg.outputs.agent_model }}
-          prompt: ${{ env.PROMPT }}
+          prompt: ${{ env.RETRY_PROMPT }}
+
+      - name: Wait before Gemini retry 2
+        id: gemini_wait2
+        if: steps.cfg.outputs.agent == 'gemini' && steps.gemini_retry1.outcome == 'failure'
+        run: |
+          echo "::warning::Gemini stopped early (usually the free tier's per-minute limit). Retry 2 in 65 seconds."
+          sleep 65
+
+      - name: Run agent (Gemini, retry 2)
+        id: gemini_retry2
+        if: steps.gemini_wait2.outcome == 'success'
+        continue-on-error: false
+        uses: google-github-actions/run-gemini-cli@v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ steps.cfg.outputs.agent_model }}
+          prompt: ${{ env.RETRY_PROMPT }}
 
       - name: Run agent (Claude Code)
         id: claude
@@ -140,7 +171,7 @@ jobs:
       - name: Open pull request
         id: pr
         env:
-          SUMMARY: ${{ steps.gemini.outputs.summary || steps.gemini_retry.outputs.summary || steps.claude.outputs.summary }}
+          SUMMARY: ${{ steps.gemini.outputs.summary || steps.gemini_retry1.outputs.summary || steps.gemini_retry2.outputs.summary || steps.claude.outputs.summary }}
         run: |
           safe_id=$(printf '%s' "$ERROR_ID" | tr -cd 'A-Za-z0-9_-' | cut -c1-40)
           branch="selfheal/${safe_id}-${GITHUB_RUN_ID}"
