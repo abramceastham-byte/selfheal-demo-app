@@ -84,6 +84,29 @@ jobs:
       - name: Run agent (Gemini)
         id: gemini
         if: steps.cfg.outputs.agent == 'gemini'
+        continue-on-error: true
+        uses: google-github-actions/run-gemini-cli@v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ steps.cfg.outputs.agent_model }}
+          prompt: ${{ env.PROMPT }}
+
+      # The free Gemini tier allows only a few requests per minute, and Gemini CLI gives up
+      # when it hits that limit. Wait for the limit to reset, undo any half-done edits, and try once more.
+      - name: Wait before retrying Gemini
+        id: gemini_wait
+        if: steps.cfg.outputs.agent == 'gemini' && steps.gemini.outcome == 'failure'
+        run: |
+          echo "::warning::Gemini failed (often the free tier's per-minute limit). Retrying in 65 seconds."
+          git reset --hard --quiet
+          git clean -fdq -e .gemini -e gemini-artifacts -e 'gha-creds-*.json'
+          sleep 65
+
+      - name: Run agent (Gemini, retry)
+        id: gemini_retry
+        if: steps.gemini_wait.outcome == 'success'
         uses: google-github-actions/run-gemini-cli@v0.1.22
         env:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
@@ -117,7 +140,7 @@ jobs:
       - name: Open pull request
         id: pr
         env:
-          SUMMARY: ${{ steps.gemini.outputs.summary || steps.claude.outputs.summary }}
+          SUMMARY: ${{ steps.gemini.outputs.summary || steps.gemini_retry.outputs.summary || steps.claude.outputs.summary }}
         run: |
           safe_id=$(printf '%s' "$ERROR_ID" | tr -cd 'A-Za-z0-9_-' | cut -c1-40)
           branch="selfheal/${safe_id}-${GITHUB_RUN_ID}"
