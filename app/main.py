@@ -50,7 +50,7 @@ SEED_REVIEWS = [
 
 
 def seed_reviews():
-    now = datetime.now().replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     return [
         (product_id, rating, comment, (now - timedelta(days=days)).isoformat())
         for product_id, rating, comment, days in SEED_REVIEWS
@@ -133,7 +133,7 @@ def list_products():
 
 @app.get("/products/trending")
 def trending_products(days: int = Query(30, ge=1, le=365), limit: int = Query(5, ge=1, le=50)):
-    cutoff = datetime.now() - timedelta(days=days)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     with connect() as conn:
         rows = conn.execute(
             "SELECT p.id, p.name, r.rating, r.created_at FROM reviews r "
@@ -143,6 +143,10 @@ def trending_products(days: int = Query(30, ge=1, le=365), limit: int = Query(5,
     stats = {}
     for row in rows:
         created = datetime.fromisoformat(row["created_at"])
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        else:
+            created = created.astimezone(timezone.utc)
         if created < cutoff:
             continue
         s = stats.setdefault(row["id"], {"product_id": row["id"], "name": row["name"],
